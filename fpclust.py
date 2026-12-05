@@ -1,6 +1,6 @@
 """
 FPClust - Front Propagation clustering (minimax core, AFP/ATFP fronts as options).
-
+Layeb, A. Front Propagation-Based Clustering: a density-driven graph framework. J Supercomput 82, 820 (2026). https://doi.org/10.1007/s11227-026-08861-3
 Parameters (6 in total, everything else is built in)
 ----------------------------------------------------
 n_clusters    : int >= 1 | None | "auto" | "tree"
