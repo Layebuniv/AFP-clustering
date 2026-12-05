@@ -36,6 +36,12 @@ Attributes: labels_ (-1 = noise), seeds_, n_clusters_, noise_mask_,
 
 The Poisson noise test always uses k = 20 neighbours (capped at n - 1), whatever
 n_neighbors is, so the noise result does not depend on the graph density used for K.
+
+Small-cluster rule: with detect_noise="poisson" and an estimated K (None / "auto" /
+"tree"), every cluster with fewer than 20 points is flagged as noise as a whole. An
+over-estimated K lets sparse noise form its own small clusters, which the per-point
+Poisson test never examines (clusters smaller than 2k are not tested). With K given
+the rule is off, so the requested number of clusters is kept.
 """
 import heapq
 
@@ -249,9 +255,11 @@ def _min_ratio(m, eps):
     return max(_NOISE_MIN_RATIO, float(np.exp(delta / (2.0 * m))))
 
 
-def _noise_mask(d, labels, k, m, eps):
+def _noise_mask(d, labels, k, m, eps, min_size=0):
     """Per-cluster Poisson k-NN-volume test + BH, effect-size guard, per-cluster cap.
-    Clusters smaller than 2k are not tested."""
+    Clusters smaller than 2k are not tested point by point.
+    min_size: clusters with fewer points are flagged as noise as a whole (used when K is
+    estimated: an over-estimated K lets sparse noise form its own small clusters)."""
     n = len(labels)
     rk = d[:, k - 1]
     g_med = float(gamma.ppf(0.5, k))
@@ -282,6 +290,9 @@ def _noise_mask(d, labels, k, m, eps):
         allowed = int(_CLUSTER_CAP * np.sum(labels == c))
         if len(mem) > allowed:
             mask[mem[np.argsort(-rat[mem])[allowed:]]] = False
+    if min_size > 0:                                     # small-cluster rule
+        sizes = np.array([np.sum(labels == c) for c in ids])
+        mask |= np.isin(labels, ids[sizes < min_size])
     return mask
 
 
@@ -662,11 +673,13 @@ class FPClust(ClusterMixin, BaseEstimator):
                 labels[np.isin(labels, small)] = -1
                 labels = _fill_nearest(X, labels, exclude=rejected)
 
-        # ---- Poisson noise (k = 20, whatever n_neighbors is)
+        # ---- Poisson noise (k = 20, whatever n_neighbors is);
+        #      small clusters are noise too when K is estimated
         self.noise_mask_ = rejected.copy()
         if noise == "poisson":
             m = _intrinsic_dim(d[:, :kn], X.shape[1])
-            self.noise_mask_ = _noise_mask(d[:, :kn], labels, kn, m, self.noise_eps)
+            self.noise_mask_ = _noise_mask(d[:, :kn], labels, kn, m, self.noise_eps,
+                                           min_size=kn if estimated else 0)
             labels = labels.copy()
             labels[self.noise_mask_] = -1
 
