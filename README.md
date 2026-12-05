@@ -1,45 +1,100 @@
-# Front Propagation Clustering Algorithms
+# Front Propagation Clustering: FPClust, AFP and ATFP
 
-Novel clustering algorithms based on wavefront propagation dynamics, with configurable seed selection and speed calculation strategies.
+Clustering algorithms based on wavefront propagation dynamics. **FPClust** is the
+new unified implementation; **AFP** and **ATFP** are the original algorithms and
+remain available as standalone modules and as fronts inside FPClust.
 
-[![Python 3.7+](https://img.shields.io/badge/python-3.7+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-blue)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 ## Overview
 
-This repository implements two front-propagation clustering algorithms:
-
-1. **Adaptive Front Propagation (AFP)** (`afp.py`) — greedy, speed-modulated propagation from seed points via a priority queue.
-2. **Arrival Time Front Propagation (ATFP)** (`atfp.py`) — true Dijkstra-style shortest-arrival-time propagation.
-
-Both support multiple seed selection strategies and speed calculation variants for ablation studies, plus connectivity-aware seeding and noise resolution.
-
-## What's new in this version
-
-- **Gated seeding** (`seed_strategy="gated"`) — a 7th seed strategy that restricts seed placement to connected components above a minimum size, using `scipy.sparse.csgraph.connected_components`.
-- **Noise/straggler resolution** (`resolve_unlabeled=True`) — an optional post-propagation pass that reassigns or discards unlabeled points using component-size gating and a relative-density-gap criterion.
-- **ATFP propagation fix** — the arrival-time loop is now true Dijkstra (a label-locking bug previously made it behave as greedy BFS).
-- Notebooks (`Full_AFP.ipynb`, `Full_ATFP.ipynb`) replaced with standalone, importable modules (`afp.py`, `atfp.py`).
-
-## Features
-
-- 🎯 **7 Seed Selection Strategies**: Random, Density-Maximin, Density Peaks, Speed-Farthest, K-means++, Crowded-Farthest, Gated (component-size-aware)
-- ⚡ **8 Speed Calculation Variants**: From simple density to log-scaled formulations
-- 🧹 **Optional Noise Resolution**: Component-size gating + relative-density-gap criterion
-- 🔬 **Scikit-learn Compatible**: Familiar API with `fit()` and `fit_predict()` methods
-- 📊 **Flexible Configuration**: Easy parameter tuning for different datasets
+| Module | Class | Description |
+|---|---|---|
+| `fpclust.py` | `FPClust` | **New.** Minimax (MST Voronoi) core with AFP and ATFP fronts as options, automatic K estimation and built-in noise detection. 6 parameters. |
+| `afp.py` | `AdaptiveFrontPropagation` | Greedy, speed-modulated propagation from seed points via a priority queue. |
+| `atfp.py` | `ArrivalTimeFrontPropagation` | True Dijkstra-style shortest-arrival-time propagation. |
 
 ## Installation
 
 ```bash
 git clone https://github.com/Layebuniv/AFP-clustering.git
 cd AFP-clustering
-pip install numpy scipy scikit-learn
+pip install -r requirements.txt
 ```
 
-No package build needed — `afp.py` and `atfp.py` can be imported directly once cloned.
+No package build is needed: `fpclust.py`, `afp.py` and `atfp.py` can be imported
+directly once cloned.
 
-## Quick Start
+---
+
+## FPClust
+
+### Quick start
+
+```python
+from fpclust import FPClust
+from sklearn.datasets import make_blobs
+
+X, _ = make_blobs(n_samples=800, centers=3, cluster_std=0.6, random_state=0)
+
+labels = FPClust(n_clusters=3).fit_predict(X)             # K given
+labels = FPClust().fit_predict(X)                         # K estimated (joint rule)
+labels = FPClust(n_clusters="tree").fit_predict(X)        # K estimated (AFP tree rule)
+labels = FPClust(detect_noise=True).fit_predict(X)        # noise points get label -1
+labels = FPClust(propagation="afp").fit_predict(X)        # original AFP front
+labels = FPClust(propagation="atfp").fit_predict(X)       # original ATFP front
+```
+
+### Parameters
+
+| Parameter | Values | Meaning |
+|---|---|---|
+| `n_clusters` | `int >= 1`, `None`/`"auto"`, `"tree"` | `int`: K given. `None`/`"auto"`: K estimated by the joint rule (seeding gap × stability × modularity). `"tree"`: K estimated by the AFP branch-lifetime rule. |
+| `n_neighbors` | `int >= 2`, `None` | k of the symmetric k-NN graph. `None` → 10 when K is estimated, 20 when K is given. |
+| `detect_noise` | `False`, `True`/`"poisson"`, `"front"` | `False`: every point is clustered. `True`/`"poisson"`: Poisson k-NN-volume test with BH correction. `"front"`: noise rule specific to the chosen propagation. |
+| `noise_eps` | `float` in (0, 0.5), `None` | Poisson test only. `None`: minimum k-NN-radius ratio of 2.0. Smaller values are stricter. |
+| `propagation` | `"minimax"` (default), `"greedy"`/`"afp"`, `"dijkstra"`/`"atfp"` | Front type. |
+| `seed_strategy` | `"minimax_dense"` (default), `"farthest"` | Seed selection. |
+
+### Attributes
+
+`labels_` (−1 = noise), `seeds_`, `n_clusters_`, `noise_mask_`, `k_info_`
+(`None` unless K is estimated by the joint rule).
+
+### Relation to AFP / ATFP
+
+| Earlier method | FPClust equivalent |
+|---|---|
+| AFP (`afp.py`) | `FPClust(propagation="afp")` |
+| ATFP (`atfp.py`) | `FPClust(propagation="atfp")` |
+
+### Tests
+
+```bash
+pip install pytest
+pytest tests/
+```
+
+---
+
+## Original algorithms: AFP and ATFP
+
+Both are implemented as standalone modules with multiple seed selection
+strategies and speed calculation variants for ablation studies, plus
+connectivity-aware seeding and noise resolution.
+
+- **Adaptive Front Propagation (AFP)** (`afp.py`): greedy, speed-modulated propagation from seed points via a priority queue.
+- **Arrival Time Front Propagation (ATFP)** (`atfp.py`): true Dijkstra-style shortest-arrival-time propagation.
+
+### Features
+
+- 🎯 **7 seed selection strategies:** Random, Density-Maximin, Density Peaks, Speed-Farthest, K-means++, Crowded-Farthest, Gated (component-size-aware)
+- ⚡ **8 speed calculation variants:** from simple density to log-scaled formulations
+- 🧹 **Optional noise resolution:** component-size gating + relative-density-gap criterion
+- 🔬 **Scikit-learn compatible:** familiar `fit()` and `fit_predict()` API
+
+### Quick start
 
 ```python
 from afp import AdaptiveFrontPropagation
@@ -60,50 +115,46 @@ model = AdaptiveFrontPropagation(
 labels = model.fit_predict(X)
 ```
 
-## Algorithm Parameters
+### Common parameters
 
-### Common Parameters
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `n_clusters` | int | required | Number of clusters to form |
+| `k_neighbors` | int | 15 | Number of neighbors for local statistics |
+| `seed_strategy` | str | `'gated'` | Seed selection strategy |
+| `speed_variant` | str | `'density'` | Speed calculation variant |
+| `min_cluster_size` | int | None | Minimum component size for gated seeding / noise resolution |
+| `min_cluster_frac` | float | 0.005 | Used to derive `min_cluster_size` when not set explicitly |
+| `relative_gap` | float | 0.4 | Density-gap threshold used by noise resolution |
+| `resolve_unlabeled` | bool | False | Whether to run the post-propagation noise/straggler resolution pass |
+| `random_state` | int | 42 | Random seed for reproducibility |
 
-| Parameter            | Type  | Default    | Description                                                        |
-| --------------------- | ----- | ---------- | -------------------------------------------------------------------- |
-| `n_clusters`           | int   | required   | Number of clusters to form                                          |
-| `k_neighbors`          | int   | 15         | Number of neighbors for local statistics                            |
-| `seed_strategy`        | str   | 'gated'    | Seed selection strategy                                              |
-| `speed_variant`        | str   | 'density'  | Speed calculation variant                                            |
-| `min_cluster_size`     | int   | None       | Minimum component size for gated seeding / noise resolution         |
-| `min_cluster_frac`     | float | 0.005      | Used to derive `min_cluster_size` when not set explicitly           |
-| `relative_gap`         | float | 0.4        | Density-gap threshold used by noise resolution                      |
-| `resolve_unlabeled`    | bool  | False      | Whether to run the post-propagation noise/straggler resolution pass |
-| `random_state`         | int   | 42         | Random seed for reproducibility                                     |
+### Seed selection strategies
 
-### Seed Selection Strategies
+| Strategy | Description | Best for |
+|---|---|---|
+| `random` | Pure random selection | Baseline comparison |
+| `density_maximin` | Balanced density + distance | General purpose |
+| `density_peaks` | Rodriguez-Laio (2014) method | Well-separated clusters |
+| `speed_farthest` | Speed-based farthest point | Recommended default |
+| `kmeans_plusplus` | K-means++ probabilistic | Similar to k-means cases |
+| `crowded_farthest` | Diversity in crowded regions | Dense, overlapping clusters |
+| `gated` | Component-size-gated seeding | Noisy / disconnected data |
 
-| Strategy            | Description                                       | Best For                    |
-| -------------------- | -------------------------------------------------- | ---------------------------- |
-| `random`              | Pure random selection                              | Baseline comparison          |
-| `density_maximin`     | Balanced density + distance                        | General purpose               |
-| `density_peaks`       | Rodriguez-Laio (2014) method                       | Well-separated clusters      |
-| `speed_farthest`      | Speed-based farthest point                         | Recommended default          |
-| `kmeans_plusplus`     | K-means++ probabilistic                            | Similar to k-means cases     |
-| `crowded_farthest`    | Diversity in crowded regions                       | Dense, overlapping clusters  |
-| `gated`               | Component-size-gated seeding                       | Noisy / disconnected data    |
+### Speed calculation variants
 
-### Speed Calculation Variants
+| Variant | Formula | Characteristics |
+|---|---|---|
+| `density` | ρ | Simple density-based |
+| `rho_sigma` | ρ × exp(-σ_norm) | Penalizes high variance |
+| `sigmoid_sigma` | ρ × sigmoid(-σ_norm) | Smooth transition |
+| `no_normalization` | ρ × exp(-σ) | Raw sigma penalty |
+| `quadratic_sigma` | ρ × exp(-σ²_norm) | Stronger penalty |
+| `inverse_sigma` | ρ / (σ_norm + 1) | Alternative penalty |
+| `sqrt_sigma` | ρ × exp(-√σ_norm) | Weaker penalty |
+| `log_density` | log(1+ρ) × exp(-γσ_norm) | Distance-modulated |
 
-| Variant              | Formula                     | Characteristics          |
-| --------------------- | ---------------------------- | -------------------------- |
-| `density`              | ρ                             | Simple density-based       |
-| `rho_sigma`            | ρ × exp(-σ_norm)              | Penalizes high variance    |
-| `sigmoid_sigma`        | ρ × sigmoid(-σ_norm)          | Smooth transition          |
-| `no_normalization`     | ρ × exp(-σ)                   | Raw sigma penalty          |
-| `quadratic_sigma`      | ρ × exp(-σ²_norm)             | Stronger penalty           |
-| `inverse_sigma`        | ρ / (σ_norm + 1)              | Alternative penalty        |
-| `sqrt_sigma`           | ρ × exp(-√σ_norm)             | Weaker penalty             |
-| `log_density`          | log(1+ρ) × exp(-γσ_norm)      | Distance-modulated         |
-
-## Examples
-
-### Basic Usage
+### Examples
 
 ```python
 from afp import AdaptiveFrontPropagation
@@ -129,7 +180,7 @@ labels_atfp = atfp.fit_predict(X)
 print(atfp.noise_count_, atfp.unreachable_count_)
 ```
 
-### Comparing Different Configurations
+Comparing configurations:
 
 ```python
 from sklearn.metrics import adjusted_rand_score
@@ -152,36 +203,32 @@ for seed_strategy, speed_variant in configurations:
     print(f"{seed_strategy:20s} | {speed_variant:20s} | ARI: {score:.3f}")
 ```
 
-## Algorithm Details
+### Algorithm details
 
-### Adaptive Front Propagation (AFP)
+**AFP** uses a priority queue to propagate cluster labels from seed points based on local speed values. Points with higher speeds propagate their labels more effectively.
 
-AFP uses a priority queue to propagate cluster labels from seed points based on local speed values. Points with higher speeds propagate their labels more effectively.
-
-**Key steps:**
 1. Compute local density (ρ) and statistics (σ, d_avg) for each point.
 2. Calculate propagation speeds using the selected variant.
 3. Select seed points using the chosen strategy (optionally gated by connected components).
 4. Propagate labels via a priority queue, ordered by speed.
 5. Optionally resolve remaining unlabeled points using component-size and relative-density-gap criteria.
 
-### Arrival Time Front Propagation (ATFP)
+**ATFP** uses a Dijkstra-style approach where arrival time determines cluster assignment: the first wavefront to reach a point assigns its cluster label.
 
-ATFP uses a Dijkstra-style approach where arrival time determines cluster assignment — the first wavefront to reach a point assigns its cluster label.
-
-**Key steps:**
 1. Compute local density and statistics.
 2. Calculate propagation speeds.
 3. Select seed points (optionally gated by connected components).
 4. Propagate using arrival times: `t_new = t_current + distance / speed`.
 5. Optionally resolve remaining unlabeled points as in AFP.
 
-## Performance Considerations
+---
 
-- **Time Complexity**: O(n log n) for priority queue operations
-- **Space Complexity**: O(n × k) for k-NN graph storage
-- **Recommended `k_neighbors`**: 10–20 for most datasets
-- **Scalability**: Efficient for datasets up to ~100K points
+## Performance considerations
+
+- **Time complexity:** O(n log n) for priority queue operations
+- **Space complexity:** O(n × k) for k-NN graph storage
+- **Recommended `k_neighbors`:** 10–20 for most datasets
+- **Scalability:** efficient for datasets up to ~100K points
 
 ## Citation
 
@@ -190,7 +237,7 @@ If you use this code in your research, please cite:
 ```bibtex
 @software{front_propagation_clustering,
   author = {Abdesslem Layeb},
-  title  = {Front Propagation Clustering Algorithms (AFP / ATFP)},
+  title  = {Front Propagation Clustering: FPClust, AFP and ATFP},
   year   = {2026},
   url    = {https://github.com/Layebuniv/AFP-clustering}
 }
@@ -198,7 +245,7 @@ If you use this code in your research, please cite:
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request. For major changes:
+Contributions are welcome! For major changes:
 
 1. Fork the repository
 2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
@@ -208,7 +255,7 @@ Contributions are welcome! Please feel free to submit a Pull Request. For major 
 
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License; see the [LICENSE](LICENSE) file for details.
 
 ## Acknowledgments
 
@@ -218,12 +265,16 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 
 ## Author
 
-Abdesslem Layeb — LISIA Laboratory, Faculté NTIC, Université Constantine 2 – Abdelhamid Mehri, Algeria
+**Abdesslem Layeb**, LISIA Laboratory, Faculté NTIC, Université Constantine 2 – Abdelhamid Mehri, Algeria
 
 ## Changelog
 
+### Version 3.0.0 (2026-12-05)
+- Added `FPClust` (`fpclust.py`): unified estimator with minimax core, AFP/ATFP fronts as options, automatic K estimation (joint and tree rules) and Poisson/front noise detection
+- Added `requirements.txt` and a test suite (`tests/`)
+
 ### Version 2.0.0 (2026-08-27)
-- Added gated (component-size-aware) seeding strategy
+- Added `gated` (component-size-aware) seeding strategy
 - Added optional noise/straggler resolution pass
 - Fixed ATFP propagation loop to be true Dijkstra
 - Replaced notebooks with standalone `afp.py` / `atfp.py` modules
