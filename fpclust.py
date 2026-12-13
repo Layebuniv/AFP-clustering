@@ -1,5 +1,5 @@
 """
-FPClust - Front Propagation clustering (minimax core, AFP/ATFP fronts as options).
+FPClust - Front Propagation clustering (AFP core, minimax/ATFP fronts as options).
 Layeb, A. Front Propagation-Based Clustering: a density-driven graph framework. J Supercomput 82, 820 (2026). https://doi.org/10.1007/s11227-026-08861-3
 Parameters (6 in total, everything else is built in)
 ----------------------------------------------------
@@ -28,7 +28,8 @@ noise_eps     : float in (0, 0.5) | None
                 None (default): fixed minimum k-NN-radius ratio of 2.0
                 float: target fraction trimmed on a clean Gaussian cluster
                        (smaller = stricter; 0.08 -> ratio ~2.5)
-propagation   : 'minimax' (default, MST Voronoi) | 'greedy' / 'afp' | 'dijkstra' / 'atfp'
+propagation   : 'greedy' / 'afp' (default, density-ordered best-first) | 'minimax'
+                (MST Voronoi) | 'dijkstra' / 'atfp'
 seed_strategy : 'minimax_dense' (default) | 'farthest'
 
 Attributes: labels_ (-1 = noise), seeds_, n_clusters_, noise_mask_,
@@ -482,7 +483,7 @@ class FPClust(ClusterMixin, BaseEstimator):
     """Front Propagation clustering. See the module docstring for the parameters."""
 
     def __init__(self, n_clusters=None, n_neighbors=None, detect_noise=False,
-                 noise_eps=None, propagation="minimax",
+                 noise_eps=None, propagation="greedy",
                  seed_strategy="minimax_dense"):
         self.n_clusters = n_clusters
         self.n_neighbors = n_neighbors
@@ -699,7 +700,7 @@ if __name__ == "__main__":
     lo, hi = Xb.min(0) - 2, Xb.max(0) + 2
     X = np.vstack([Xb, rng.uniform(lo, hi, size=(200, 2))])
     for nc in (None, "tree", 3):
-        for prop in ("minimax", "greedy", "dijkstra"):
+        for prop in ( "greedy","minimax", "dijkstra"):
             for noise in (False, "poisson", "front"):
                 lab = FPClust(n_clusters=nc, propagation=prop,
                                detect_noise=noise).fit_predict(X)
