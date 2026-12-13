@@ -11,7 +11,7 @@ remain available as standalone modules and as fronts inside FPClust.
 
 | Module | Class | Description |
 |---|---|---|
-| `fpclust.py` | `FPClust` | **New.** Minimax (MST Voronoi) core with AFP and ATFP fronts as options, automatic K estimation and built-in noise detection. 6 parameters. |
+| `fpclust.py` | `FPClust` | **New.** AFP (greedy best-first) front by default, with minimax (MST Voronoi) and ATFP fronts as options, automatic K estimation and built-in noise detection. 6 parameters. |
 | `afp.py` | `AdaptiveFrontPropagation` | Greedy, speed-modulated propagation from seed points via a priority queue. |
 | `atfp.py` | `ArrivalTimeFrontPropagation` | True Dijkstra-style shortest-arrival-time propagation. |
 
@@ -38,13 +38,16 @@ from sklearn.datasets import make_blobs
 
 X, _ = make_blobs(n_samples=800, centers=3, cluster_std=0.6, random_state=0)
 
-labels = FPClust(n_clusters=3).fit_predict(X)             # K given
-labels = FPClust().fit_predict(X)                         # K estimated (joint rule)
-labels = FPClust(n_clusters="tree").fit_predict(X)        # K estimated (AFP tree rule)
-labels = FPClust(detect_noise=True).fit_predict(X)        # noise points get label -1
-labels = FPClust(propagation="afp").fit_predict(X)        # original AFP front
-labels = FPClust(propagation="atfp").fit_predict(X)       # original ATFP front
+labels = FPClust(n_clusters=3).fit_predict(X)                  # K given (AFP front)
+labels = FPClust().fit_predict(X)                              # K estimated (joint rule)
+labels = FPClust(n_clusters="tree").fit_predict(X)             # K estimated (AFP tree rule)
+labels = FPClust(detect_noise=True).fit_predict(X)             # noise points get label -1
+labels = FPClust(propagation="minimax").fit_predict(X)         # minimax (MST Voronoi) front
+labels = FPClust(propagation="atfp").fit_predict(X)            # ATFP front
 ```
+
+The default front is `"greedy"` (AFP), so `FPClust(propagation="afp")` is
+equivalent to `FPClust()`.
 
 ### Parameters
 
@@ -54,8 +57,22 @@ labels = FPClust(propagation="atfp").fit_predict(X)       # original ATFP front
 | `n_neighbors` | `int >= 2`, `None` | k of the symmetric k-NN graph. `None` → 10 when K is estimated, 20 when K is given. |
 | `detect_noise` | `False`, `True`/`"poisson"`, `"front"` | `False`: every point is clustered. `True`/`"poisson"`: Poisson k-NN-volume test with BH correction. `"front"`: noise rule specific to the chosen propagation. |
 | `noise_eps` | `float` in (0, 0.5), `None` | Poisson test only. `None`: minimum k-NN-radius ratio of 2.0. Smaller values are stricter. |
-| `propagation` | `"minimax"` (default), `"greedy"`/`"afp"`, `"dijkstra"`/`"atfp"` | Front type. |
+| `propagation` | `"greedy"`/`"afp"` (default), `"minimax"`, `"dijkstra"`/`"atfp"` | Front type. |
 | `seed_strategy` | `"minimax_dense"` (default), `"farthest"` | Seed selection. |
+
+### Propagation fronts
+
+All fronts share the same k-NN graph, the same seeds and the same K estimation.
+They differ only in how labels spread from the seeds to the remaining points.
+
+| Front | Criterion | Uses edge lengths | Front noise rule (`detect_noise="front"`) |
+|---|---|---|---|
+| `"greedy"` / `"afp"` (default) | Best-first expansion by decreasing local density (speed) | No | Speed below τ × running front speed, with border protection |
+| `"minimax"` | Smallest bottleneck (minimax) distance to a seed, via MST Voronoi | Yes | Robust outlier of (mean k-NN distance)² within the cluster |
+| `"dijkstra"` / `"atfp"` | Shortest arrival time, edge cost d(i, j) / speed(j) | Yes | Late arrival-time step, robust within the cluster |
+
+Note: K estimation (joint rule) and seeding still rely on the minimax machinery
+whatever front is chosen. Only the final label propagation changes.
 
 ### Attributes
 
@@ -66,8 +83,14 @@ labels = FPClust(propagation="atfp").fit_predict(X)       # original ATFP front
 
 | Earlier method | FPClust equivalent |
 |---|---|
-| AFP (`afp.py`) | `FPClust(propagation="afp")` |
+| AFP (`afp.py`) | `FPClust()` (default) or `FPClust(propagation="afp")` |
 | ATFP (`atfp.py`) | `FPClust(propagation="atfp")` |
+
+### Upgrading from 3.0.0
+
+The default `propagation` changed from `"minimax"` to `"greedy"`. Code that
+relied on `FPClust()` and needs the previous results must now pass
+`propagation="minimax"` explicitly.
 
 ### Tests
 
@@ -268,6 +291,10 @@ This project is licensed under the MIT License; see the [LICENSE](LICENSE) file 
 **Abdesslem Layeb**, LISIA Laboratory, Faculté NTIC, Université Constantine 2 – Abdelhamid Mehri, Algeria
 
 ## Changelog
+
+### Version 3.0.0.post1 (2026-12-13)
+- `FPClust`: the default `propagation` is now `"greedy"` (AFP) instead of `"minimax"`; minimax and ATFP remain available as options
+- Behaviour change: `FPClust()` results can differ from 3.0.0; pass `propagation="minimax"` to reproduce them
 
 ### Version 3.0.0 (2026-12-05)
 - Added `FPClust` (`fpclust.py`): unified estimator with minimax core, AFP/ATFP fronts as options, automatic K estimation (joint and tree rules) and Poisson/front noise detection
